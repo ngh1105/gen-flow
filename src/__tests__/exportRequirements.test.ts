@@ -171,4 +171,76 @@ describe("export requirements", () => {
     expect(status.readyToExport).toBe(true);
     expect(status.preview.blocked).toBe(false);
   });
+
+  it("blocks guided export when preview scenarios expose structural critical risks", () => {
+    const status = getBuilderStatus(
+      {
+        ...EMPTY_NODE_DATA,
+        contractName: "Risky Draft",
+      },
+      [
+        { id: "n0", type: "initNode", position: { x: 0, y: 0 }, data: {} },
+        { id: "n1", type: "payableNode", position: { x: 0, y: 0 }, data: {} },
+      ],
+      {
+        activeTemplateId: "custom-compose",
+        enforcePreviewReview: true,
+        enforceScenarioRiskGate: true,
+        previewReviewed: true,
+      }
+    );
+
+    expect(status.preview.blocked).toBe(false);
+    expect(status.scenarioGate.blocked).toBe(true);
+    expect(status.readyToExport).toBe(false);
+    expect(status.scenarioGate.issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: "scenario-gate-edge-case",
+        }),
+        expect.objectContaining({
+          id: "scenario-gate-adversarial",
+        }),
+      ])
+    );
+    expect(status.summary).toContain("preview risks");
+  });
+
+  it("lets guided export proceed when scenario checks have no critical blockers", () => {
+    const status = getBuilderStatus(
+      {
+        ...EMPTY_NODE_DATA,
+        contractName: "Safe Draft",
+        prompt: "Recommend a governance decision with structured actions and rationale.",
+      },
+      [
+        { id: "n0", type: "initNode", position: { x: 0, y: 0 }, data: {} },
+        { id: "n1", type: "storageNode", position: { x: 0, y: 0 }, data: {} },
+        { id: "n2", type: "llmPromptNode", position: { x: 0, y: 0 }, data: {} },
+        { id: "n3", type: "consensusNode", position: { x: 0, y: 0 }, data: {} },
+        { id: "n4", type: "outputNode", position: { x: 0, y: 0 }, data: {} },
+      ],
+      {
+        activeTemplateId: "ai-governance",
+        enforcePreviewReview: true,
+        previewReviewed: true,
+      }
+    );
+
+    expect(status.preview.blocked).toBe(false);
+    expect(status.scenarioGate.blocked).toBe(false);
+    expect(status.readyToExport).toBe(true);
+    expect(status.scenarioGate.cases).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          caseId: "edge-case",
+          exportBlocking: false,
+        }),
+        expect.objectContaining({
+          caseId: "adversarial",
+          exportBlocking: false,
+        }),
+      ])
+    );
+  });
 });

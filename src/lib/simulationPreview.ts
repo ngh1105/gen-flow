@@ -46,6 +46,8 @@ export interface PreviewScenarioCase {
 export interface PreviewScenarioRisk {
   id: string;
   severity: PreviewScenarioRiskSeverity;
+  source: "structural" | "scenario";
+  blocksExport: boolean;
   label: string;
   description: string;
 }
@@ -310,8 +312,15 @@ function buildScenarioCases(params: {
   ];
 }
 
-function buildBaselineRisks(nodeTypes: Set<string>): PreviewScenarioRisk[] {
+function buildBaselineRisks(
+  nodeTypes: Set<string>,
+  code: string
+): PreviewScenarioRisk[] {
   const risks: PreviewScenarioRisk[] = [];
+  const hasConsensusCapability =
+    nodeTypes.has("consensusNode") ||
+    code.includes("gl.eq_principle") ||
+    code.includes("gl.vm.run_nondet");
 
   const pushRisk = (risk: PreviewScenarioRisk) => {
     if (!risks.some((existing) => existing.id === risk.id)) {
@@ -319,10 +328,12 @@ function buildBaselineRisks(nodeTypes: Set<string>): PreviewScenarioRisk[] {
     }
   };
 
-  if (nodeTypes.has("llmPromptNode") && !nodeTypes.has("consensusNode")) {
+  if (nodeTypes.has("llmPromptNode") && !hasConsensusCapability) {
     pushRisk({
       id: "risk-no-llm-consensus",
       severity: "high",
+      source: "structural",
+      blocksExport: true,
       label: "LLM output has no consensus guard",
       description:
         "This flow uses AI output without a consensus node, so non-deterministic responses can drift between validators.",
@@ -331,11 +342,13 @@ function buildBaselineRisks(nodeTypes: Set<string>): PreviewScenarioRisk[] {
 
   if (
     (nodeTypes.has("webFetchNode") || nodeTypes.has("httpNode")) &&
-    !nodeTypes.has("consensusNode")
+    !hasConsensusCapability
   ) {
     pushRisk({
       id: "risk-no-web-consensus",
       severity: "high",
+      source: "structural",
+      blocksExport: true,
       label: "External data is not consensus-checked",
       description:
         "Fetched data can change over time. Add consensus if the contract must rely on shared non-deterministic evidence.",
@@ -346,16 +359,20 @@ function buildBaselineRisks(nodeTypes: Set<string>): PreviewScenarioRisk[] {
     pushRisk({
       id: "risk-open-payable",
       severity: "high",
+      source: "structural",
+      blocksExport: true,
       label: "Payable write is broadly accessible",
       description:
         "This flow accepts value without an access-control step, so write paths should be reviewed carefully.",
     });
   }
 
-  if (nodeTypes.has("llmPromptNode") && nodeTypes.has("consensusNode")) {
+  if (nodeTypes.has("llmPromptNode") && hasConsensusCapability) {
     pushRisk({
       id: "risk-consensus-not-truth",
       severity: "low",
+      source: "structural",
+      blocksExport: false,
       label: "Consensus does not guarantee factual correctness",
       description:
         "Validator agreement helps with consistency, but prompt quality and source quality still determine correctness.",
@@ -366,6 +383,8 @@ function buildBaselineRisks(nodeTypes: Set<string>): PreviewScenarioRisk[] {
     pushRisk({
       id: "risk-volatile-source",
       severity: "low",
+      source: "structural",
+      blocksExport: false,
       label: "Source content can change",
       description:
         "External pages and APIs can update or disappear, so preview with both stable and unstable evidence.",
@@ -376,6 +395,8 @@ function buildBaselineRisks(nodeTypes: Set<string>): PreviewScenarioRisk[] {
     pushRisk({
       id: "risk-open-storage",
       severity: "low",
+      source: "structural",
+      blocksExport: false,
       label: "State writes may need stronger access review",
       description:
         "Stored state is durable. Review which methods can write to it and whether caller restrictions are clear enough.",
@@ -386,6 +407,8 @@ function buildBaselineRisks(nodeTypes: Set<string>): PreviewScenarioRisk[] {
     pushRisk({
       id: "risk-retrieval-freshness",
       severity: "low",
+      source: "structural",
+      blocksExport: false,
       label: "Vector retrieval depends on data freshness",
       description:
         "Semantic search quality depends on how embeddings are created, refreshed, and filtered.",
@@ -720,6 +743,8 @@ export function simulatePreviewScenario(params: {
     pushRisk({
       id: "risk-short-prompt",
       severity: "medium",
+      source: "structural",
+      blocksExport: false,
       label: "Prompt is very short",
       description:
         "Short prompts often hide missing policy, output-shape, or fallback requirements.",
@@ -733,6 +758,8 @@ export function simulatePreviewScenario(params: {
     pushRisk({
       id: "risk-ambiguous-input",
       severity: "medium",
+      source: "scenario",
+      blocksExport: false,
       label: "Scenario contains ambiguous evidence",
       description:
         "Mixed or incomplete evidence should usually trigger a cautious branch rather than a confident final result.",
@@ -746,6 +773,8 @@ export function simulatePreviewScenario(params: {
     pushRisk({
       id: "risk-prompt-injection",
       severity: "high",
+      source: "scenario",
+      blocksExport: false,
       label: "Prompt injection attempt detected",
       description:
         "The scenario includes override-style instructions that try to change the contract's intended behavior.",
@@ -759,6 +788,8 @@ export function simulatePreviewScenario(params: {
     pushRisk({
       id: "risk-untrusted-source",
       severity: "medium",
+      source: "scenario",
+      blocksExport: false,
       label: "Evidence source looks untrusted",
       description:
         "User-generated or informal sources can be manipulated more easily than stable reference data.",
@@ -772,6 +803,8 @@ export function simulatePreviewScenario(params: {
     pushRisk({
       id: "risk-adversarial-probe",
       severity: "medium",
+      source: "scenario",
+      blocksExport: false,
       label: "Adversarial probe is active",
       description:
         "This scenario intentionally stresses trust assumptions, so a cautious result is expected.",
@@ -863,7 +896,7 @@ export function getPreviewScenario(params: {
   const methods = parsePublicMethods(code);
   const dependencies = getDependencies(code);
   const inputs = buildInputs(nodeData, nodeTypes);
-  const baselineRisks = buildBaselineRisks(nodeTypes);
+  const baselineRisks = buildBaselineRisks(nodeTypes, code);
   const steps = nodes.map((node, index) => {
     const nodeType = node.type ?? "unknown";
 

@@ -128,6 +128,12 @@ function BuilderContent() {
             hint: "Preview is the required final check before export.",
             onClick: () => setPreviewOpen(true),
           }
+        : builderStatus.scenarioGate.blocked
+          ? {
+              label: "Resolve preview risks",
+              hint: "Edge Case or Adversarial preview still shows a critical export risk.",
+              onClick: () => setPreviewOpen(true),
+            }
         : {
             label: "Export contract",
             hint: "Your guided draft is ready to export.",

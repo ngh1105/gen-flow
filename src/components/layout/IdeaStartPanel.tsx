@@ -70,6 +70,8 @@ export default function IdeaStartPanel({ onOpenWizard }: IdeaStartPanelProps) {
           <label className="mt-5 block">
             <span className="sr-only">Describe your contract idea</span>
             <textarea
+              id="idea-brief-input"
+              name="ideaBrief"
               value={brief}
               onChange={(event) => setBrief(event.target.value)}
               placeholder="I need a contract that fetches a price feed every time a user calls it and stores the latest result."
