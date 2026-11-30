@@ -150,6 +150,7 @@ export default function GuidedSetupPanel({
         activeTemplateId,
         edges,
         enforcePreviewReview: true,
+        enforceScenarioRiskGate: true,
         previewReviewed: hasReviewedPreviewForCurrentDraft,
       }),
     [activeTemplateId, edges, hasReviewedPreviewForCurrentDraft, nodeData, nodes]
@@ -171,10 +172,11 @@ export default function GuidedSetupPanel({
         blockerIds: [
           ...builderStatus.blockers.map((item) => item.id),
           ...(builderStatus.preview.blocked ? ["preview-review"] : []),
+          ...builderStatus.scenarioGate.issues.map((item) => item.id),
         ],
       });
 
-      if (builderStatus.preview.blocked) {
+      if (builderStatus.preview.blocked || builderStatus.scenarioGate.blocked) {
         onOpenPreview();
       }
       return;
@@ -218,6 +220,14 @@ export default function GuidedSetupPanel({
             label: "Open Preview",
             onClick: onOpenPreview,
           }
+        : builderStatus.scenarioGate.blocked
+          ? {
+              title: "Resolve preview risks",
+              description:
+                "Edge Case and Adversarial preview still expose a critical risk. Review Preview again before export.",
+              label: "Open Preview",
+              onClick: onOpenPreview,
+            }
         : {
             title: "Ready to export",
             description:
@@ -282,8 +292,16 @@ export default function GuidedSetupPanel({
               <StepBadge
                 step="3"
                 title="Review the preview"
-                detail={builderStatus.preview.message}
-                complete={!builderStatus.preview.blocked}
+                detail={
+                  builderStatus.preview.blocked
+                    ? builderStatus.preview.message
+                    : builderStatus.scenarioGate.blocked
+                      ? builderStatus.scenarioGate.message
+                      : builderStatus.preview.message
+                }
+                complete={
+                  !builderStatus.preview.blocked && !builderStatus.scenarioGate.blocked
+                }
               />
               <StepBadge
                 step="4"
@@ -343,6 +361,8 @@ export default function GuidedSetupPanel({
 
                     {field.kind === "text" && (
                       <input
+                        id="guided-contract-name-input"
+                        name="contractName"
                         type="text"
                         value={nodeData.contractName}
                         onChange={(event) => setContractName(event.target.value)}
@@ -354,6 +374,8 @@ export default function GuidedSetupPanel({
 
                     {field.kind === "url" && (
                       <input
+                        id="guided-url-input"
+                        name="sourceUrl"
                         type="url"
                         value={nodeData.url}
                         onChange={(event) => setUrl(event.target.value)}
@@ -365,6 +387,8 @@ export default function GuidedSetupPanel({
 
                     {field.kind === "textarea" && (
                       <textarea
+                        id="guided-prompt-input"
+                        name="prompt"
                         value={nodeData.prompt}
                         onChange={(event) => setPrompt(event.target.value)}
                         placeholder="Explain what the contract should decide or return..."
@@ -395,6 +419,8 @@ export default function GuidedSetupPanel({
 
                     {field.kind === "storage-name" && (
                       <input
+                        id="guided-storage-name-input"
+                        name="storageName"
                         type="text"
                         value={nodeData.storageName}
                         onChange={(event) => setStorageName(event.target.value)}
@@ -408,6 +434,8 @@ export default function GuidedSetupPanel({
                         {nodeData.storageFields.map((storageField) => (
                           <div key={storageField.id} className="grid gap-2 md:grid-cols-[1fr_180px_auto]">
                             <input
+                              id={`storage-field-name-${storageField.id}`}
+                              name={`storageFieldName-${storageField.id}`}
                               type="text"
                               value={storageField.name}
                               onChange={(event) =>
@@ -419,6 +447,8 @@ export default function GuidedSetupPanel({
                               className="border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted/50 focus:border-foreground focus:outline-none"
                             />
                             <select
+                              id={`storage-field-type-${storageField.id}`}
+                              name={`storageFieldType-${storageField.id}`}
                               value={storageField.type}
                               onChange={(event) =>
                                 updateStorageField(storageField.id, {
@@ -459,6 +489,8 @@ export default function GuidedSetupPanel({
                         {nodeData.constructorArgs.map((arg) => (
                           <div key={arg.id} className="grid gap-2 md:grid-cols-[1fr_180px_auto]">
                             <input
+                              id={`constructor-arg-name-${arg.id}`}
+                              name={`constructorArgName-${arg.id}`}
                               type="text"
                               value={arg.name}
                               onChange={(event) =>
@@ -470,6 +502,8 @@ export default function GuidedSetupPanel({
                               className="border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted/50 focus:border-foreground focus:outline-none"
                             />
                             <select
+                              id={`constructor-arg-type-${arg.id}`}
+                              name={`constructorArgType-${arg.id}`}
                               value={arg.type}
                               onChange={(event) =>
                                 updateConstructorArg(arg.id, {
@@ -524,10 +558,14 @@ export default function GuidedSetupPanel({
             <p className="mt-1 text-sm font-medium text-foreground">
               {builderStatus.preview.blocked
                 ? "Preview still needs review"
+                : builderStatus.scenarioGate.blocked
+                  ? "Preview has critical risks"
                 : "Preview reviewed for this draft"}
             </p>
             <p className="mt-2 text-[11px] leading-relaxed text-muted">
-              {builderStatus.preview.message}
+              {builderStatus.preview.blocked
+                ? builderStatus.preview.message
+                : builderStatus.scenarioGate.message}
             </p>
             <button
               type="button"
@@ -553,6 +591,19 @@ export default function GuidedSetupPanel({
                     <p className="text-xs font-medium text-foreground">{blocker.label}</p>
                     <p className="mt-1 text-[11px] leading-relaxed text-muted">
                       {blocker.message}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {builderStatus.scenarioGate.blocked && (
+              <div className="mt-3 space-y-2">
+                {builderStatus.scenarioGate.issues.map((issue) => (
+                  <div key={issue.id} className="border border-border bg-surface px-3 py-2">
+                    <p className="text-xs font-medium text-foreground">{issue.label}</p>
+                    <p className="mt-1 text-[11px] leading-relaxed text-muted">
+                      {issue.message}
                     </p>
                   </div>
                 ))}
@@ -600,7 +651,11 @@ export default function GuidedSetupPanel({
                 }`}
               >
                 <Download className="h-3.5 w-3.5" />
-                {builderStatus.preview.blocked ? "Review Preview To Export" : "Export Python"}
+                {builderStatus.preview.blocked
+                  ? "Review Preview To Export"
+                  : builderStatus.scenarioGate.blocked
+                    ? "Resolve Preview Risks To Export"
+                    : "Export Python"}
               </button>
             </div>
 

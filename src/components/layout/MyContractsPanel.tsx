@@ -317,6 +317,8 @@ export default function MyContractsPanel({
           {showSave ? (
             <div className="flex items-center gap-2">
               <input
+                id="save-contract-name-input"
+                name="saveContractName"
                 type="text"
                 value={saveName}
                 onChange={(event) => setSaveName(event.target.value)}
@@ -374,6 +376,8 @@ export default function MyContractsPanel({
           </div>
 
           <input
+            id="import-project-document-input"
+            name="importProjectDocument"
             ref={fileInputRef}
             type="file"
             accept="application/json,.json,.genflow.json"

@@ -47,6 +47,7 @@ export default function CodeEditorMode() {
         activeTemplateId,
         edges,
         enforcePreviewReview: activeTemplateId !== "custom-compose",
+        enforceScenarioRiskGate: activeTemplateId !== "custom-compose",
         previewReviewed: hasReviewedPreviewForCurrentDraft,
       }),
     [
@@ -164,6 +165,8 @@ export default function CodeEditorMode() {
                   ? "Download current editor code"
                   : builderStatus.preview.blocked
                     ? "Open Preview for this draft before exporting"
+                    : builderStatus.scenarioGate.blocked
+                      ? "Resolve critical Preview risks before exporting"
                     : "Resolve builder blockers before exporting"
               }
               className={`flex items-center gap-1 px-2 py-1.5 rounded-none text-xs font-medium border transition-all duration-150 ${
@@ -176,6 +179,8 @@ export default function CodeEditorMode() {
                   ? "Download .py file"
                   : builderStatus.preview.blocked
                     ? "Open Preview for this draft before exporting"
+                    : builderStatus.scenarioGate.blocked
+                      ? "Resolve critical Preview risks before exporting"
                     : "Resolve builder blockers before exporting"
               }
             >
@@ -244,6 +249,18 @@ export default function CodeEditorMode() {
             <div className="mt-3 space-y-1 border border-border bg-surface px-3 py-2 text-[11px] text-muted">
               {builderStatus.blockers.map((blocker) => (
                 <p key={blocker.id}>{blocker.message}</p>
+              ))}
+            </div>
+          )}
+
+          {builderStatus.scenarioGate.blocked && (
+            <div className="mt-3 space-y-1 border border-border bg-surface px-3 py-2 text-[11px] text-muted">
+              <p className="font-display text-[10px] uppercase tracking-widest text-foreground">
+                Preview risk gate
+              </p>
+              <p>{builderStatus.scenarioGate.message}</p>
+              {builderStatus.scenarioGate.issues.map((issue) => (
+                <p key={issue.id}>{issue.message}</p>
               ))}
             </div>
           )}

@@ -279,6 +279,8 @@ export default function SimulationPreviewPanel({
                     </span>
                     {input.type === "textarea" ? (
                       <textarea
+                        id={`simulation-preview-input-${input.id}`}
+                        name={`simulationPreviewInput-${input.id}`}
                         data-testid={`simulation-preview-input-${input.id}`}
                         value={activeValues[input.id] ?? ""}
                         onChange={(event) =>
@@ -296,6 +298,8 @@ export default function SimulationPreviewPanel({
                       />
                     ) : (
                       <input
+                        id={`simulation-preview-input-${input.id}`}
+                        name={`simulationPreviewInput-${input.id}`}
                         data-testid={`simulation-preview-input-${input.id}`}
                         type={getInputElementType(input.type)}
                         value={activeValues[input.id] ?? ""}

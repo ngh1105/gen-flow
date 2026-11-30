@@ -5,6 +5,11 @@ import {
   type BuilderRecommendation,
   type FlowHealthIssue,
 } from "@/lib/flowHealth";
+import {
+  getPreviewScenario,
+  getScenarioCaseValues,
+  simulatePreviewScenario,
+} from "@/lib/simulationPreview";
 import type { NodeData } from "@/store/useFlowStore";
 
 type RequirementId = "contract-name" | "url" | "prompt";
@@ -24,6 +29,14 @@ export interface BuilderIssue {
   severity: "error" | "warning" | "suggestion";
 }
 
+export interface ScenarioGateCase {
+  caseId: string;
+  caseLabel: string;
+  status: "ready" | "review" | "blocked";
+  exportBlocking: boolean;
+  issueLabels: string[];
+}
+
 export interface BuilderStatus {
   requirements: ExportRequirement[];
   blockers: BuilderIssue[];
@@ -34,6 +47,13 @@ export interface BuilderStatus {
     blocked: boolean;
     message: string;
   };
+  scenarioGate: {
+    enforced: boolean;
+    blocked: boolean;
+    message: string;
+    issues: BuilderIssue[];
+    cases: ScenarioGateCase[];
+  };
   health: {
     issues: FlowHealthIssue[];
     missingNodeTypes: string[];
@@ -43,6 +63,81 @@ export interface BuilderStatus {
   nextBestStep: BuilderRecommendation | null;
   readyToExport: boolean;
   summary: string;
+}
+
+function getScenarioGateStatus(params: {
+  activeTemplateId: string;
+  nodeData: NodeData;
+  nodes: Node[];
+  edges?: Edge[];
+  enforced: boolean;
+}): BuilderStatus["scenarioGate"] {
+  if (!params.enforced) {
+    return {
+      enforced: false,
+      blocked: false,
+      message: "Scenario risk gate is optional in this workspace.",
+      issues: [],
+      cases: [],
+    };
+  }
+
+  const scenario = getPreviewScenario({
+    activeTemplateId: params.activeTemplateId,
+    nodeData: params.nodeData,
+    nodes: params.nodes,
+    edges: params.edges,
+  });
+  const evaluatedCases = scenario.cases
+    .filter((previewCase) => previewCase.id !== "happy-path")
+    .map((previewCase) => {
+      const result = simulatePreviewScenario({
+        scenario,
+        caseId: previewCase.id,
+        values: getScenarioCaseValues(scenario, previewCase.id),
+      });
+      const blockingRiskLabels = result.activeRisks
+        .filter((risk) => risk.blocksExport)
+        .map((risk) => risk.label);
+      const exportBlocking =
+        result.status === "blocked" || blockingRiskLabels.length > 0;
+
+      return {
+        caseId: previewCase.id,
+        caseLabel: previewCase.label,
+        status: result.status,
+        exportBlocking,
+        issueLabels:
+          blockingRiskLabels.length > 0
+            ? blockingRiskLabels
+            : result.status === "blocked"
+              ? result.findings.slice(0, 1)
+              : [],
+      } satisfies ScenarioGateCase;
+    });
+
+  const issues: BuilderIssue[] = evaluatedCases
+    .filter((previewCase) => previewCase.exportBlocking)
+    .map((previewCase) => ({
+      id: `scenario-gate-${previewCase.caseId}`,
+      label: `${previewCase.caseLabel} risk gate`,
+      message:
+        previewCase.issueLabels.length > 0
+          ? `${previewCase.caseLabel} still exposes critical trust issues: ${previewCase.issueLabels.join(", ")}.`
+          : `${previewCase.caseLabel} is still blocked in Preview.`,
+      severity: "error",
+    }));
+
+  return {
+    enforced: true,
+    blocked: issues.length > 0,
+    message:
+      issues.length > 0
+        ? "Resolve critical Edge Case and Adversarial preview findings before export."
+        : "Edge Case and Adversarial checks passed the export gate.",
+    issues,
+    cases: evaluatedCases,
+  };
 }
 
 function requirementToIssue(requirement: ExportRequirement): BuilderIssue {
@@ -125,6 +220,7 @@ export function getBuilderStatus(
     activeTemplateId?: string;
     edges?: Edge[];
     enforcePreviewReview?: boolean;
+    enforceScenarioRiskGate?: boolean;
     previewReviewed?: boolean;
   } = {}
 ): BuilderStatus {
@@ -137,7 +233,16 @@ export function getBuilderStatus(
     (options.activeTemplateId ?? "custom-compose") !== "custom-compose";
   const previewReviewed = !previewRequired || options.previewReviewed === true;
   const previewBlocked = previewRequired && !previewReviewed;
-  const readyToExport = blockers.length === 0 && !previewBlocked;
+  const scenarioGate = getScenarioGateStatus({
+    activeTemplateId: options.activeTemplateId ?? "custom-compose",
+    nodeData,
+    nodes,
+    edges: options.edges,
+    enforced:
+      options.enforceScenarioRiskGate ?? previewRequired,
+  });
+  const readyToExport =
+    blockers.length === 0 && !previewBlocked && !scenarioGate.blocked;
   const healthReport = getFlowHealthReport({
     activeTemplateId: options.activeTemplateId ?? "custom-compose",
     nodeData,
@@ -169,6 +274,7 @@ export function getBuilderStatus(
           ? "Preview reviewed for the current draft."
           : "Preview review is optional in this workspace.",
     },
+    scenarioGate,
     health: {
       issues: healthReport.issues,
       missingNodeTypes: healthReport.missingNodeTypes,
@@ -182,6 +288,8 @@ export function getBuilderStatus(
         ? `Missing ${blockers.map((item) => item.label).join(", ")}`
         : previewBlocked
           ? "Preview this draft before export"
+        : scenarioGate.blocked
+          ? "Resolve preview risks before export"
         : warnings.length > 0
           ? `Ready to export with ${warnings.length} flow warning${warnings.length > 1 ? "s" : ""}`
           : "Ready to export",

@@ -47,6 +47,7 @@ export default function CodePanel() {
         activeTemplateId,
         edges,
         enforcePreviewReview: activeTemplateId !== "custom-compose",
+        enforceScenarioRiskGate: activeTemplateId !== "custom-compose",
         previewReviewed: hasReviewedPreviewForCurrentDraft,
       }),
     [activeTemplateId, edges, hasReviewedPreviewForCurrentDraft, nodeData, nodes]
@@ -60,6 +61,8 @@ export default function CodePanel() {
     ? "Download .py file"
     : builderStatus.preview.blocked
       ? "Open Preview for this draft before exporting"
+      : builderStatus.scenarioGate.blocked
+        ? "Resolve critical Preview risks before exporting"
       : `Missing: ${missingLabels.join(", ")}`;
 
   // Re-lint whenever generated code changes (node data, template switch, etc.)
@@ -269,6 +272,20 @@ export default function CodePanel() {
               Preview required
             </p>
             <p className="mt-1">{builderStatus.preview.message}</p>
+          </div>
+        )}
+
+        {builderStatus.scenarioGate.blocked && (
+          <div className="mt-3 border border-border bg-background px-3 py-2 text-[11px] text-muted">
+            <p className="font-display text-[10px] uppercase tracking-widest text-foreground">
+              Preview risk gate
+            </p>
+            <p className="mt-1">{builderStatus.scenarioGate.message}</p>
+            <div className="mt-2 space-y-1">
+              {builderStatus.scenarioGate.issues.map((issue) => (
+                <p key={issue.id}>{issue.message}</p>
+              ))}
+            </div>
           </div>
         )}
 
